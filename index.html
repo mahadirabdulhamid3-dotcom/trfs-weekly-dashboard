@@ -442,6 +442,28 @@ function loadSnaps(){
   try{const a=JSON.parse(localStorage.getItem(SK));if(Array.isArray(a))SNAPS=a.filter(x=>x&&x.id&&Array.isArray(x.rows))}catch(e){}
   SNAPS.sort((a,b)=>String(a.asof).localeCompare(String(b.asof)));defaultSel();
 }
+async function loadSharedHistory(){
+  try{
+    const response=await fetch('./data/history.json',{cache:'no-store'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const payload=await response.json();
+    if(!payload||payload.app!=='bft-trfs-weekly'||!Array.isArray(payload.snaps))throw new Error('invalid history JSON');
+    const remote=payload.snaps.filter(x=>x&&x.id&&Array.isArray(x.rows));
+    if(!remote.length)throw new Error('no valid weeks found');
+    const merged=new Map(SNAPS.map(x=>[x.id,x]));
+    remote.forEach(x=>{
+      for(const [id,local] of merged)if(local.sig&&local.sig===x.sig&&id!==x.id)merged.delete(id);
+      merged.set(x.id,x);
+    });
+    SNAPS=[...merged.values()].sort((a,b)=>String(a.asof).localeCompare(String(b.asof)));
+    defaultSel();saveSnaps();
+    remote.sort((a,b)=>String(a.asof).localeCompare(String(b.asof)));
+    openSnap(remote[remote.length-1].id);
+  }catch(e){
+    const message='Could not load shared dashboard data: '+e.message;
+    if(loaded)$('sub').textContent=message;else fail(message);
+  }
+}
 function defaultSel(){SEL=SNAPS.slice(-4).map(x=>x.id)}
 function snapUni(sn){return sn._u||(sn._u=prep(sn.rows.map(unpackRow)))}
 function snapEntsAll(sn){return VIEW==='log'?snapUni(sn):(sn._e&&sn._e.phys)||((sn._e=sn._e||{}).phys=entsOf(snapUni(sn),'phys'))}
@@ -874,7 +896,7 @@ $('theme').onclick=()=>{
 {const t=lsGet('trfs_theme');if(t)document.documentElement.dataset.theme=t}
 $('print').onclick=()=>window.print();
 loadSnaps();if(SNAPS.length)openSnap(SNAPS[SNAPS.length-1].id);
-renderFileBar();fhInit();
+renderFileBar();fhInit();loadSharedHistory();
 let _t=null;
 window.addEventListener('beforeprint',()=>{_t=document.documentElement.dataset.theme;document.documentElement.dataset.theme='light';renderAll()});
 window.addEventListener('afterprint',()=>{if(_t)document.documentElement.dataset.theme=_t;else delete document.documentElement.dataset.theme;renderAll()});
